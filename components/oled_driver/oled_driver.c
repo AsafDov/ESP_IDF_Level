@@ -118,7 +118,7 @@ void bitmap_to_page_buffer(oled_handle_t oled_handle, unsigned char* bitmap, uns
  */
 void oled_flush_gddram(oled_handle_t oled_handle) {
     int write_buf_size = (oled_handle->width * oled_handle->height) / 8 + 1;
-    uint8_t* write_buf = (uint8_t*)malloc(write_buf_size);
+    uint8_t* write_buf = (uint8_t*)pvPortMalloc(write_buf_size);
     if (write_buf == NULL) {
         ESP_LOGE("Flush GDDRAM", "Failed to allocate memory for write buffer");
         return;
@@ -136,7 +136,7 @@ void oled_flush_gddram(oled_handle_t oled_handle) {
     // Send the clear buffer to the OLED display
     ESP_ERROR_CHECK(i2c_master_transmit(oled_handle->i2c_device_oled_handle, write_buf, write_buf_size, I2C_MASTER_TIMEOUT_MS / portTICK_PERIOD_MS));
 
-    free(write_buf);
+    vPortFree(write_buf);
 }
 
 /**
@@ -319,7 +319,7 @@ void oled_update_frame_buffer(oled_handle_t oled_handle) {
     int bitmap_size = (oled_handle->width * oled_handle->height) / 8;
     int write_buf_size = bitmap_size + 1;
 
-    unsigned char* write_buf = (unsigned char*)malloc(write_buf_size);
+    unsigned char* write_buf = (unsigned char*)pvPortMalloc(write_buf_size);
 
     // size_t free_heap = esp_get_free_heap_size();
     // ESP_LOGI(TAG, "Free heap before buffer update: %d bytes", free_heap);
@@ -337,14 +337,14 @@ void oled_update_frame_buffer(oled_handle_t oled_handle) {
     // Ensure the display's memory pointer is at the start (0,0) before writing
     reset_cursor(oled_handle);
     
+    // Enter blocked state to take the I2C mutex
     if (xSemaphoreTake(oled_handle->i2c_mutex, portMAX_DELAY) == pdTRUE) {
         // Transmit the complete buffer to the OLED
         ESP_ERROR_CHECK(i2c_master_transmit(oled_handle->i2c_device_oled_handle, write_buf, write_buf_size, I2C_MASTER_TIMEOUT_MS / portTICK_PERIOD_MS));
         xSemaphoreGive(oled_handle->i2c_mutex);
     }
-    
-    
-    free(write_buf);
+
+    vPortFree(write_buf);
 }
 
 /**
@@ -363,7 +363,7 @@ void oled_update_frame_buffer(oled_handle_t oled_handle) {
  */
 oled_handle_t oled_init(i2c_master_bus_handle_t bus_handle, oled_config_t* oled_cfg) {
     // Allocate memory for the main driver structure
-    oled_handle_t handle = (oled_handle_t)malloc(sizeof(struct oled));
+    oled_handle_t handle = (oled_handle_t)pvPortMalloc(sizeof(struct oled));
     if (handle == NULL) {
         ESP_LOGI("OLED", "oled handle malloc failed");
         return NULL;
@@ -382,10 +382,10 @@ oled_handle_t oled_init(i2c_master_bus_handle_t bus_handle, oled_config_t* oled_
     
     // Allocate and clear the local framebuffer
     int buffer_size = (handle->width * handle->height) / 8;
-    handle->frame_buffer = (unsigned char*)malloc(buffer_size);
+    handle->frame_buffer = (unsigned char*)pvPortMalloc(buffer_size);
     if (handle->frame_buffer == NULL) {
         ESP_LOGI("OLED", "oled framebuffer malloc failed");
-        free(handle); // Clean up the handle if framebuffer allocation fails
+        vPortFree(handle); // Clean up the handle if framebuffer allocation fails
         return NULL;
     }
     memset(handle->frame_buffer, 0x00, buffer_size);
@@ -416,7 +416,7 @@ void oled_print_bitmap(oled_handle_t oled_handle, const unsigned char* pBitmap, 
     
     
     int write_buf_size = (oled_handle->width * oled_handle->height)/8 +1;
-    unsigned char* write_buf = (unsigned char* )malloc(write_buf_size);
+    unsigned char* write_buf = (unsigned char* )pvPortMalloc(write_buf_size);
 
     write_buf[0] = 0x40;
     // This operation prepares the bitmap format for display
@@ -432,7 +432,7 @@ void oled_print_bitmap(oled_handle_t oled_handle, const unsigned char* pBitmap, 
         xSemaphoreGive(oled_handle->i2c_mutex);
     }
 
-    free(write_buf);
+    vPortFree(write_buf);
 };
 
 /**

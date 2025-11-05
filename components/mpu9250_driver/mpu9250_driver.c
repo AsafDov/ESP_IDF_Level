@@ -401,7 +401,7 @@ void quaternion_to_euler(quaternion_t q, float* pitch, float* roll, float* yaw) 
 
 mpu9250_handle_t mpu9250_init(i2c_master_bus_handle_t bus_handle, mpu9250_config_t* mpu9250_cfg){
     // Allocate memory for the main driver structure
-    mpu9250_handle_t handle = (mpu9250_handle_t)malloc(sizeof(struct mpu));
+    mpu9250_handle_t handle = (mpu9250_handle_t)pvPortMalloc(sizeof(struct mpu));
     if (handle == NULL) {
         ESP_LOGI(TAG, "MPU9250 handle malloc failed");
         return NULL;

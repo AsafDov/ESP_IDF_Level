@@ -1,8 +1,9 @@
 /*
-    OLED LED DRIVER - Project by Asaf "Arliden The Bard" Dov
-    Running random walk example. 
-    adapt to your liking.
+    This a working example of a Digital LEVEL.
+    It uses an MPU9250 IMU sensor to read orientation data and displays
+    a level indicator on an OLED screen.
 */
+
 #include <stdio.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -37,8 +38,8 @@ SemaphoreHandle_t i2c_bus_mutex; // Manages bus access
 
 // Declarations
 void i2c_master_install(i2c_master_bus_handle_t * pBus_handle);
-void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t *oled_handle);
-void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t *mpu9250_handle);
+void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t oled_handle);
+void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t mpu9250_handle);
 void level_task(void* params);
 
 // Main
@@ -90,7 +91,7 @@ void i2c_master_install(i2c_master_bus_handle_t * pBus_handle)
     ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_mst_config, pBus_handle));
 }
 
-void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t *oled_handle){
+void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t oled_handle){
     /* Configure and Instantiate OLED device */
     ESP_LOGI("OLED", "Configuring OLED");
     oled_config_t oled_cfg = {
@@ -103,11 +104,11 @@ void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t *oled_handle
         .i2c_mutex = i2c_bus_mutex,
     };
     ESP_LOGI("OLED", "Initializing OLED");
-    *oled_handle = oled_init(bus_handle, &oled_cfg);
+    oled_handle = oled_init(bus_handle, &oled_cfg);
     ESP_LOGI("OLED", "OLED Initialized");
 }
 
-void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t *mpu9250_handle){
+void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t mpu9250_handle){
     static const char *TAG = "MPU 9250";
     /* Configure and Instantiate OLED device */
     ESP_LOGI(TAG, "Configuring MPU 9250");
@@ -119,7 +120,7 @@ void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t *mpu92
         .i2c_mutex = i2c_bus_mutex
     };
     ESP_LOGI(TAG, "Initializing MPU");
-    *mpu9250_handle = mpu9250_init(bus_handle, &mpu9250_cfg);
+    mpu9250_handle = mpu9250_init(bus_handle, &mpu9250_cfg);
     ESP_LOGI(TAG, "MPU Initialized");
 }
 
