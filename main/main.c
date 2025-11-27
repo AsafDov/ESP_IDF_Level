@@ -37,7 +37,7 @@ typedef struct{
 SemaphoreHandle_t i2c_bus_mutex; // Manages bus access
 
 // Declarations
-void i2c_master_install(i2c_master_bus_handle_t * pBus_handle);
+void i2c_master_install(i2c_master_bus_handle_t bus_handle);
 void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t oled_handle);
 void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t mpu9250_handle);
 void level_task(void* params);
@@ -50,10 +50,10 @@ void app_main(void)
     static mpu9250_handle_t mpu9250_handle;
     
     /* Installing drivers  */
-    i2c_master_install(&bus_handle);
-    oled_install(bus_handle, &oled_handle);
+    i2c_master_install(bus_handle);
+    oled_install(bus_handle, oled_handle);
     vTaskDelay(pdMS_TO_TICKS(1000));
-    mpu9250_install(bus_handle, &mpu9250_handle); 
+    mpu9250_install(bus_handle, mpu9250_handle); 
     vTaskDelay(pdMS_TO_TICKS(1000));
 
     static task_params_t params;
@@ -68,7 +68,7 @@ void app_main(void)
 
 
 /* Functions */
-void i2c_master_install(i2c_master_bus_handle_t * pBus_handle)
+void i2c_master_install(i2c_master_bus_handle_t bus_handle)
 {
     ESP_LOGI("I2C", "Configuring I2C Master");
     /* Configure and Initialize I2C Master */
@@ -88,7 +88,7 @@ void i2c_master_install(i2c_master_bus_handle_t * pBus_handle)
     }
     xSemaphoreGive(i2c_bus_mutex);
     ESP_LOGI("I2C", "Initializing I2C Master");
-    ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_mst_config, pBus_handle));
+    ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_mst_config, &bus_handle));
 }
 
 void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t oled_handle){
