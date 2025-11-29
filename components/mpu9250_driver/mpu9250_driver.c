@@ -44,7 +44,14 @@ struct mpu{
 };
 
 void apply_mahony_filter(mpu9250_handle_t handle){
-    float q0 = handle->q.w, q1 = handle->q.x, q2 = handle->q.y, q3 = handle->q.z;
+    float q0=0, q1=0, q2=0, q3=0;
+    if (xSemaphoreTake(handle->data_semaphore, portMAX_DELAY) == pdTRUE){
+        q0 = handle->q.w; 
+        q1 = handle->q.x; 
+        q2 = handle->q.y; 
+        q3 = handle->q.z;
+        xSemaphoreGive(handle->data_semaphore);
+    }
     float ax = handle->angles_buf.ax, ay = handle->angles_buf.ay, az = handle->angles_buf.az;
     float mx = handle->angles_buf.mx, my = handle->angles_buf.my, mz = handle->angles_buf.mz;
     float gx = handle->angles_buf.gx, gy = handle->angles_buf.gy, gz = handle->angles_buf.gz;
@@ -60,7 +67,7 @@ void apply_mahony_filter(mpu9250_handle_t handle){
     float dt = handle->angles_buf.dt;
 
     /* --- Tuning parameters for the Mahony filter --- */
-    const float Kp = 2.0f; // Proportional gain
+    const float Kp = 10.0f; // Proportional gain
     const float Ki = 0.10f; // Integral gain
 
     /* Normalize accelerometer measurement */
@@ -116,10 +123,13 @@ void apply_mahony_filter(mpu9250_handle_t handle){
 
     /* Normalize quaternion and update handle */
     norm = sqrtf(q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3);
-    handle->q.w = q0 / norm;
-    handle->q.x = q1 / norm;
-    handle->q.y = q2 / norm;
-    handle->q.z = q3 / norm;
+    if (xSemaphoreTake(handle->data_semaphore, portMAX_DELAY) == pdTRUE){
+        handle->q.w = q0 / norm;
+        handle->q.x = q1 / norm;
+        handle->q.y = q2 / norm;
+        handle->q.z = q3 / norm;
+        xSemaphoreGive(handle->data_semaphore);
+    }
 }
 
 void read_magnetometer_data(mpu9250_handle_t handle, uint8_t* mag_data){
@@ -152,56 +162,64 @@ void mpu9250_task(void* mpu9250_handle){
 
     /* LOOP */
     while (1) {
-        if (xSemaphoreTake(handle->data_semaphore, portMAX_DELAY) == pdTRUE){
+        if (xSemaphoreTake(handle->i2c_mutex, portMAX_DELAY) == pdTRUE){
+            /* GET SENSOR DATA FROM REGISTERS! LET GO OF THE FIFO DAMNIT */
+            write_buffer = MPU9250_ACCEL_XOUT_H_REG_ADDR;
+            ESP_ERROR_CHECK(i2c_master_transmit_receive(handle->i2c_device_mpu9250_handle, &write_buffer, 1, raw_data_buffer, sizeof(raw_data_buffer), -1));
+            read_magnetometer_data(handle, mag_data);
+            xSemaphoreGive(handle->i2c_mutex);
+            int16_t accel_x_raw = (int16_t)((raw_data_buffer[0] << 8)  | raw_data_buffer[1]);
+            int16_t accel_y_raw = (int16_t)((raw_data_buffer[2] << 8)  | raw_data_buffer[3]);
+            int16_t accel_z_raw = (int16_t)((raw_data_buffer[4] << 8)  | raw_data_buffer[5]);
             
-            if (xSemaphoreTake(handle->i2c_mutex, portMAX_DELAY) == pdTRUE){
-                /* GET SENSOR DATA FROM REGISTERS! LET GO OF THE FIFO DAMNIT */
-                write_buffer = MPU9250_ACCEL_XOUT_H_REG_ADDR;
-                ESP_ERROR_CHECK(i2c_master_transmit_receive(handle->i2c_device_mpu9250_handle, &write_buffer, 1, raw_data_buffer, sizeof(raw_data_buffer), -1));
-                read_magnetometer_data(handle, mag_data);
-                xSemaphoreGive(handle->i2c_mutex);
-                int16_t accel_x_raw = (int16_t)((raw_data_buffer[0] << 8)  | raw_data_buffer[1]);
-                int16_t accel_y_raw = (int16_t)((raw_data_buffer[2] << 8)  | raw_data_buffer[3]);
-                int16_t accel_z_raw = (int16_t)((raw_data_buffer[4] << 8)  | raw_data_buffer[5]);
-                
-                // 6 and 7 are temperature
-                
-                int16_t gyro_x_raw = (int16_t)((raw_data_buffer[8] << 8)  | raw_data_buffer[9]);
-                int16_t gyro_y_raw = (int16_t)((raw_data_buffer[10] << 8) | raw_data_buffer[11]);
-                int16_t gyro_z_raw = (int16_t)((raw_data_buffer[12] << 8) | raw_data_buffer[13]);
-                
-                handle->accel_sensitivity = MPU9250_ACCEL_SENSITIVITY_4G;
-                
-                handle->angles_buf.ax = (float)accel_x_raw / handle->accel_sensitivity; // (in g's)
-                handle->angles_buf.ay = (float)accel_y_raw / handle->accel_sensitivity; // (in g's)
-                handle->angles_buf.az = (float)accel_z_raw / handle->accel_sensitivity; // (in g's)
-                                
-                handle->angles_buf.gx = ((float)gyro_x_raw / MPU9250_GYRO_SENSITIVITY_500dps) * M_PI / 180.0f; // In degrees per second
-                handle->angles_buf.gy = ((float)gyro_y_raw / MPU9250_GYRO_SENSITIVITY_500dps) * M_PI / 180.0f;
-                handle->angles_buf.gz = ((float)gyro_z_raw / MPU9250_GYRO_SENSITIVITY_500dps) * M_PI / 180.0f;
+            // 6 and 7 are temperature
+            
+            int16_t gyro_x_raw = (int16_t)((raw_data_buffer[8] << 8)  | raw_data_buffer[9]);
+            int16_t gyro_y_raw = (int16_t)((raw_data_buffer[10] << 8) | raw_data_buffer[11]);
+            int16_t gyro_z_raw = (int16_t)((raw_data_buffer[12] << 8) | raw_data_buffer[13]);
+            
+            handle->accel_sensitivity = MPU9250_ACCEL_SENSITIVITY_4G;
+            
+            // handle->angles_buf.ax = (float)accel_x_raw / handle->accel_sensitivity; // (in g's)
+            // handle->angles_buf.ay = (float)accel_y_raw / handle->accel_sensitivity; // (in g's)
+            // handle->angles_buf.az = (float)accel_z_raw / handle->accel_sensitivity; // (in g's)
 
-                int16_t mag_x_raw = (int16_t)((mag_data[1] << 8) | mag_data[0]);
-                int16_t mag_y_raw = (int16_t)((mag_data[3] << 8) | mag_data[2]);
-                int16_t mag_z_raw = (int16_t)((mag_data[5] << 8) | mag_data[4]);
-                
-                handle->angles_buf.mx = (float)mag_y_raw * 0.6;
-                handle->angles_buf.my = (float)mag_x_raw * 0.6;
-                handle->angles_buf.mz = -(float)mag_z_raw * 0.6;
-                
-                handle->angles_buf.gx -= handle->angles_buf.gx_bias;
-                handle->angles_buf.gy -= handle->angles_buf.gy_bias;
-                handle->angles_buf.gz -= handle->angles_buf.gz_bias;
-                
-                apply_mahony_filter(handle);
-            }
+            handle->angles_buf.ax = (float)accel_x_raw / handle->accel_sensitivity; // (in g's)
+            handle->angles_buf.ay = (float)accel_z_raw / handle->accel_sensitivity; // (in g's)
+            handle->angles_buf.az = -(float)accel_y_raw / handle->accel_sensitivity; // (in g's)
+                            
+            handle->angles_buf.gx = ((float)gyro_x_raw / MPU9250_GYRO_SENSITIVITY_500dps) * M_PI / 180.0f; // In degrees per second
+            handle->angles_buf.gy = ((float)gyro_y_raw / MPU9250_GYRO_SENSITIVITY_500dps) * M_PI / 180.0f;
+            handle->angles_buf.gz = ((float)gyro_z_raw / MPU9250_GYRO_SENSITIVITY_500dps) * M_PI / 180.0f;
+
+            int16_t mag_x_raw = (int16_t)((mag_data[1] << 8) | mag_data[0]);
+            int16_t mag_y_raw = (int16_t)((mag_data[3] << 8) | mag_data[2]);
+            int16_t mag_z_raw = (int16_t)((mag_data[5] << 8) | mag_data[4]);
+            
+            handle->angles_buf.mx = (float)mag_y_raw * 0.6;
+            handle->angles_buf.my = (float)mag_x_raw * 0.6;
+            handle->angles_buf.mz = -(float)mag_z_raw * 0.6;
+            
+            handle->angles_buf.gx -= handle->angles_buf.gx_bias;
+            handle->angles_buf.gy -= handle->angles_buf.gy_bias;
+            handle->angles_buf.gz -= handle->angles_buf.gz_bias;
+            
+            apply_mahony_filter(handle);
+            vTaskDelay(pdMS_TO_TICKS(10));
         }
     }
 }
 
 /* This function retreives quaternion adhoc */
-quaternion_t* mpu9250_get_quaternion(mpu9250_handle_t handle){
+quaternion_t mpu9250_get_quaternion(mpu9250_handle_t handle){
+    quaternion_t safe_copy;
+    
+    // Take Mutex (to pause the MPU task from writing)
+    xSemaphoreTake(handle->data_semaphore, portMAX_DELAY); 
+    safe_copy = handle->q; // Copy 16 bytes safely
     xSemaphoreGive(handle->data_semaphore);
-    return &handle->q;
+    
+    return safe_copy; // Return the independent copy
 }
 
 queue_handle_t mpu9250_get_data_queue(mpu9250_handle_t mpu_handle){
@@ -455,6 +473,7 @@ mpu9250_handle_t mpu9250_init(i2c_master_bus_handle_t bus_handle, mpu9250_config
     /* initialize data queue */
     handle->data_queue = xQueueCreate(10, sizeof(quaternion_t)); 
     handle->data_semaphore = xSemaphoreCreateBinary();
+    xSemaphoreGive(handle->data_semaphore); // Initialize the semaphore
     
     /* Configure the MPU9250 */
     send_configuration_commands(handle);

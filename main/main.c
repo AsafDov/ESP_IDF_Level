@@ -37,23 +37,23 @@ typedef struct{
 SemaphoreHandle_t i2c_bus_mutex; // Manages bus access
 
 // Declarations
-void i2c_master_install(i2c_master_bus_handle_t bus_handle);
-void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t oled_handle);
-void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t mpu9250_handle);
+void i2c_master_install(i2c_master_bus_handle_t* bus_handle);
+void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t* oled_handle);
+void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t* mpu9250_handle);
 void level_task(void* params);
 
 // Main
 void app_main(void)
 {
-    static i2c_master_bus_handle_t bus_handle;
-    static oled_handle_t oled_handle;
-    static mpu9250_handle_t mpu9250_handle;
+    i2c_master_bus_handle_t bus_handle;
+    oled_handle_t oled_handle;
+    mpu9250_handle_t mpu9250_handle;
     
     /* Installing drivers  */
-    i2c_master_install(bus_handle);
-    oled_install(bus_handle, oled_handle);
+    i2c_master_install(&bus_handle);
+    mpu9250_install(bus_handle, &mpu9250_handle); 
     vTaskDelay(pdMS_TO_TICKS(1000));
-    mpu9250_install(bus_handle, mpu9250_handle); 
+    oled_install(bus_handle, &oled_handle);
     vTaskDelay(pdMS_TO_TICKS(1000));
 
     static task_params_t params;
@@ -68,7 +68,7 @@ void app_main(void)
 
 
 /* Functions */
-void i2c_master_install(i2c_master_bus_handle_t bus_handle)
+void i2c_master_install(i2c_master_bus_handle_t* bus_handle)
 {
     ESP_LOGI("I2C", "Configuring I2C Master");
     /* Configure and Initialize I2C Master */
@@ -88,10 +88,10 @@ void i2c_master_install(i2c_master_bus_handle_t bus_handle)
     }
     xSemaphoreGive(i2c_bus_mutex);
     ESP_LOGI("I2C", "Initializing I2C Master");
-    ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_mst_config, &bus_handle));
+    ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_mst_config, bus_handle));
 }
 
-void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t oled_handle){
+void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t *oled_handle){
     /* Configure and Instantiate OLED device */
     ESP_LOGI("OLED", "Configuring OLED");
     oled_config_t oled_cfg = {
@@ -104,11 +104,11 @@ void oled_install(i2c_master_bus_handle_t bus_handle, oled_handle_t oled_handle)
         .i2c_mutex = i2c_bus_mutex,
     };
     ESP_LOGI("OLED", "Initializing OLED");
-    oled_handle = oled_init(bus_handle, &oled_cfg);
+    *oled_handle = oled_init(bus_handle, &oled_cfg);
     ESP_LOGI("OLED", "OLED Initialized");
 }
 
-void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t mpu9250_handle){
+void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t* mpu9250_handle){
     static const char *TAG = "MPU 9250";
     /* Configure and Instantiate OLED device */
     ESP_LOGI(TAG, "Configuring MPU 9250");
@@ -120,7 +120,7 @@ void mpu9250_install(i2c_master_bus_handle_t bus_handle, mpu9250_handle_t mpu925
         .i2c_mutex = i2c_bus_mutex
     };
     ESP_LOGI(TAG, "Initializing MPU");
-    mpu9250_handle = mpu9250_init(bus_handle, &mpu9250_cfg);
+    *mpu9250_handle = mpu9250_init(bus_handle, &mpu9250_cfg);
     ESP_LOGI(TAG, "MPU Initialized");
 }
 
@@ -129,7 +129,7 @@ void level_task(void* params){
     oled_handle_t oled_handle = task_params->oled_handle;
     mpu9250_handle_t mpu9250_handle = task_params->mpu9250_handle;
     // queue_handle_t mpu9250_data_queue = mpu9250_get_data_queue(mpu9250_handle);
-    quaternion_t* pQ;
+    // quaternion_t* pQ;
     quaternion_t q;
 
     int center_x = OLED_SCREEN_WIDTH / 2; // TODO Implement get width and get height functions in the oled driver
@@ -142,8 +142,9 @@ void level_task(void* params){
         *   - roll: rotation around the X-axis
         *   - yaw: rotation around the Y-axis
         */
-        pQ = mpu9250_get_quaternion(mpu9250_handle);
-        q = *pQ;
+        // pQ = mpu9250_get_quaternion(mpu9250_handle);
+        // q = *pQ;
+        q = mpu9250_get_quaternion(mpu9250_handle);
         quaternion_to_euler(q, &pitch, &roll, &yaw);
         r = 5;
         x = (int)(center_x - pitch);
@@ -171,5 +172,4 @@ void level_task(void* params){
 
         // No need for delay due to the wait on the i2c bus
     }
-
 }

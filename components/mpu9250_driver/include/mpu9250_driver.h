@@ -33,4 +33,4 @@ typedef QueueHandle_t queue_handle_t;
 mpu9250_handle_t mpu9250_init(i2c_master_bus_handle_t bus_handle, mpu9250_config_t* mpu9250_cfg);
 queue_handle_t mpu9250_get_data_queue(mpu9250_handle_t mpu_handle);
 void quaternion_to_euler(quaternion_t q, float* pitch, float* roll, float* yaw);
-quaternion_t* mpu9250_get_quaternion(mpu9250_handle_t handle);
+quaternion_t mpu9250_get_quaternion(mpu9250_handle_t handle);
